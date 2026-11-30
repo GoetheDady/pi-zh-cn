@@ -122,6 +122,12 @@ export const zh = {
       // 输出的落盘路径与精确行数，取代原先笼统的「输出过长，已截断」。上游
       // 会把同样内容以英文追加在结果文本末尾，展示层负责剥掉（tool-renders.ts）。
       fullOutput: (path: string) => `完整输出：${path}`,
+      /**
+       * 生成完整输出保存失败的提示。
+       * @param reason Pi 返回的原始失败原因
+       * @returns 带原始原因的中文提示
+       */
+      fullOutputError: (reason: string) => `无法保存完整输出：${reason}`,
       truncatedLines: (shown: number, total: number) =>
         `已显示 ${shown} / 共 ${total} 行`,
       truncatedBytes: (shown: number, limit: string) =>
@@ -189,6 +195,12 @@ export const zh = {
       exit: (code: number) => `退出码 ${code}`,
       lines: (n: number) => `${n} 行输出`,
       fullOutput: (path: string) => `完整输出：${path}`,
+      /**
+       * 生成完整输出保存失败的提示。
+       * @param reason Pi 返回的原始失败原因
+       * @returns 带原始原因的中文提示
+       */
+      fullOutputError: (reason: string) => `无法保存完整输出：${reason}`,
       truncatedLines: (shown: number, total: number) =>
         `已显示 ${shown} / 共 ${total} 行`,
       truncatedBytes: (shown: number, limit: string) =>

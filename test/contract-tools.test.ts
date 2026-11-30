@@ -441,6 +441,38 @@ test("bash 截断：上游脚注被剥掉，改给中文的完整输出路径与
   }
 });
 
+test("bash 截断：完整输出保存失败时显示中文提示，并保留具体原因", () => {
+  const { renderResult } = shellRenders(zh.tools.bash);
+  const reason = "ENOSPC: no space left on device";
+  const result = {
+    content: [
+      {
+        type: "text",
+        text: `last output line\n\n[Showing lines 5000-5000 of 5000. Could not save the full output: ${reason}]`,
+      },
+    ],
+    details: {
+      truncation: {
+        truncated: true,
+        truncatedBy: "lines",
+        outputLines: 1,
+        totalLines: 5000,
+      },
+      fullOutputError: reason,
+    },
+  };
+
+  for (const expanded of [false, true]) {
+    const shown = renderResult(result, { expanded, isPartial: false }, plainTheme)
+      .render(200)
+      .join("\n");
+    assert.ok(shown.includes(`无法保存完整输出：${reason}`), shown);
+    assert.ok(shown.includes("已显示 1 / 共 5000 行"), shown);
+    assert.doesNotMatch(shown, /Showing lines|Could not save the full output/);
+    assert.equal(shown.includes("last output line"), expanded);
+  }
+});
+
 test("bash 截断：按字节截断走「上限」文案，不套用行数文案", () => {
   // 字节截断在实际 bash 里难稳定触发（要单行超 50KB），用合成 details 覆盖
   // truncatedBy === "bytes" 这个分支。

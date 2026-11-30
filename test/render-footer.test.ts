@@ -18,7 +18,14 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { initTheme } from "@earendil-works/pi-coding-agent";
+import { getModel } from "@earendil-works/pi-ai/compat";
+import {
+  createAgentSession,
+  initTheme,
+  SessionManager,
+  SettingsManager,
+  type ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { setupChineseFooter } from "../extensions/footer.ts";
 import { ENV_AGENT_DIR, loadDist } from "./helpers.ts";
@@ -55,7 +62,9 @@ const bigUsage = {
  *
  * @param opts entries 会话条目（决定统计行内容）；percent 上下文占比，
  *   传 null 走「未知」分支；statuses 扩展状态行内容（省略则没有第三行）；
- *   providers provider 数量（>1 时统计行右侧会多带 `(provider)` 前缀）
+ *   providers provider 数量（>1 时统计行右侧会多带 `(provider)` 前缀）；
+ *   sessionManager、getContextUsage、model 可接入真实会话，验证取数行为
+ * @returns 按终端宽度渲染底栏的函数
  */
 function footerRenderer(
   opts: {
@@ -65,6 +74,9 @@ function footerRenderer(
     providers?: number;
     sessionId?: string;
     leafId?: string;
+    sessionManager?: SessionManager;
+    getContextUsage?: ExtensionContext["getContextUsage"];
+    model?: ExtensionContext["model"];
   } = {},
 ) {
   let factory: any;
@@ -73,7 +85,7 @@ function footerRenderer(
     cwd: projectDir,
     isProjectTrusted: () => true,
     thinkingLevel: "high",
-    model: {
+    model: opts.model ?? {
       id: "claude-sonnet-5-5-超长模型标识用于施加宽度压力",
       provider: "anthropic",
       contextWindow: 200_000,
@@ -83,11 +95,11 @@ function footerRenderer(
       getProvider: () => ({ auth: { oauth: { isSubscription: false } } }),
       isUsingOAuth: () => false,
     },
-    getContextUsage: () => ({
+    getContextUsage: opts.getContextUsage ?? (() => ({
       percent: opts.percent === undefined ? 42.5 : opts.percent,
       contextWindow: 200_000,
-    }),
-    sessionManager: {
+    })),
+    sessionManager: opts.sessionManager ?? {
       // 临时目录路径不在家目录下，不会被缩成 ~，比真实情况更长。
       getCwd: () => projectDir,
       getSessionName: () => "一个相当长的会话名字用来施加宽度压力",
@@ -236,6 +248,51 @@ test("footer：空会话不崩、无 token 统计", () => {
   const text = render(200).join("\n");
   assert.ok(text.includes("当前目录："), "空会话仍应显示目录行");
   assert.ok(!text.includes("输入↑"), "空会话不应有输入统计");
+});
+
+test("footer：会话记录不变时刷新不复制条目，且显示不变", async (t) => {
+  const sessionManager = SessionManager.inMemory(projectDir);
+  const model = getModel("anthropic", "claude-opus-4-5");
+  const { session } = await createAgentSession({
+    cwd: projectDir,
+    agentDir,
+    model,
+    sessionManager,
+    settingsManager: SettingsManager.inMemory(),
+    noTools: "all",
+  });
+  t.after(() => session.dispose());
+
+  sessionManager.appendUsage("cache_warm", "anthropic", model.id, {
+    ...bigUsage,
+    totalTokens: 3_569_133,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 123.456 },
+  });
+  const copies = t.mock.method(sessionManager, "getEntries");
+  const render = footerRenderer({
+    model,
+    sessionManager,
+    getContextUsage: session.getContextUsage.bind(session),
+  });
+
+  const first = render(200);
+  assert.match(first.join("\n"), /\$123\.456/);
+  assert.match(first.join("\n"), /0\.0%/);
+  const firstCopyCount = copies.mock.callCount();
+  assert.deepEqual(render(200), first);
+  assert.deepEqual(render(200), first);
+  assert.equal(copies.mock.callCount(), firstCopyCount, "刷新不应再复制会话条目");
+
+  sessionManager.appendMessage({
+    role: "user",
+    content: "这是一段用于改变上下文占比的消息。".repeat(1000),
+    timestamp: Date.now(),
+  });
+  const updated = render(200);
+  assert.notDeepEqual(updated, first, "追加消息后仍应更新上下文占比");
+  const updatedCopyCount = copies.mock.callCount();
+  assert.deepEqual(render(200), updated);
+  assert.equal(copies.mock.callCount(), updatedCopyCount);
 });
 
 test('footer：type:"usage" 条目计入统计（1.6.0 cache-warmer）', () => {

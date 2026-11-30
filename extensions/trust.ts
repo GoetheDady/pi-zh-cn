@@ -145,7 +145,9 @@ export function registerProjectTrustDialog(pi: ExtensionAPI) {
       zh.trust.options.distrustAndRemember,
       zh.trust.options.distrustSessionOnly,
     ];
-    const selected = await ctx.ui.select(zh.trust.title(event.cwd), options);
+    const selected = await ctx.ui.select(zh.trust.title(event.cwd), options, {
+      blockedKind: "permission",
+    });
     if (parentOption !== undefined && selected === parentOption) {
       saveTrustDecisions([
         { path: parentPath, decision: true },

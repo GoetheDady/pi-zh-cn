@@ -197,7 +197,7 @@ function shellTimerText(
 
 /**
  * 剥掉上游追加在结果文本末尾的英文截断脚注（`\n\n[Showing lines 1-2000 of
- * 5000. Full output: /tmp/…]`），返回展示用的文本。
+ * 5000. Full output: /tmp/…]` 或完整输出保存失败的脚注）。
  *
  * 只在展示层剥离：result 原样交给模型，符合「不改模型输入」。内置 bash
  * 渲染器做同样的事，然后自己画警告行，中文行沿用这条路径以免展开态漏出
@@ -207,22 +207,19 @@ function shellTimerText(
  * 此时不剥，避免误删正文。
  *
  * @param output 结果文本
- * @param details 工具结果 details
+ * @param details 工具结果的截断信息、完整输出路径或保存失败原因
+ * @returns 用于展示的命令输出，能识别脚注时去掉脚注
  */
 function stripTruncationFooter(
   output: string,
   details?: BashToolDetails,
 ): string {
-  const fullOutputPath = details?.fullOutputPath;
-  if (
-    !details?.truncation?.truncated ||
-    !fullOutputPath ||
-    !output.endsWith("]")
-  ) {
+  const footerMarker = details?.fullOutputPath ?? details?.fullOutputError;
+  if (!details?.truncation?.truncated || !footerMarker || !output.endsWith("]")) {
     return output;
   }
   const footerStart = output.lastIndexOf("\n\n[");
-  if (footerStart === -1 || !output.slice(footerStart).includes(fullOutputPath)) {
+  if (footerStart === -1 || !output.slice(footerStart).includes(footerMarker)) {
     return output;
   }
   return output.slice(0, footerStart).trimEnd();
@@ -230,10 +227,11 @@ function stripTruncationFooter(
 
 /**
  * 组装 shell 行的截断提示，对齐内置 bash 的 `[Full output: …. Truncated: …]`：
- * 完整输出的落盘路径，加上精确的行数或字节上限；两项皆无时返回空串。
+ * 完整输出的保存路径或失败原因，加上精确的行数或字节上限。
  *
- * @param details 工具结果 details
+ * @param details 工具结果的截断信息、完整输出路径或保存失败原因
  * @param w 该工具的文案对象
+ * @returns 用分号连接的中文提示，无可提示信息时返回空串
  */
 function truncationNotice(
   details: BashToolDetails | undefined,
@@ -243,6 +241,8 @@ function truncationNotice(
   const parts: string[] = [];
   if (details?.fullOutputPath) {
     parts.push(w.fullOutput(details.fullOutputPath));
+  } else if (details?.fullOutputError) {
+    parts.push(w.fullOutputError(details.fullOutputError));
   }
   if (truncation?.truncated) {
     parts.push(
@@ -262,7 +262,7 @@ function truncationNotice(
  *
  * 调用渲染显示命令（超 80 字符截断）与可选的超时参数；结果渲染根据
  * {@link failureState} 显示完成/失败状态、非空行数、截断提示（
- * {@link truncationNotice}，含完整输出路径）与耗时（对齐内置 shell 行的
+ * {@link truncationNotice}，含完整输出路径或保存失败原因）与耗时（对齐内置 shell 行的
  * Took），展开态追加逐行弱化的原始输出（先经
  * {@link stripTruncationFooter} 剥掉上游的英文截断脚注）。
  *

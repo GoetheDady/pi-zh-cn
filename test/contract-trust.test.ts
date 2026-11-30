@@ -11,7 +11,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { ProjectTrustStore } from "@earendil-works/pi-coding-agent";
+import {
+  ProjectTrustStore,
+  type ExtensionUIDialogOptions,
+} from "@earendil-works/pi-coding-agent";
 import { ENV_AGENT_DIR, loadDist } from "./helpers.ts";
 // getProjectTrustOptions 未从包顶层导出。
 const { getProjectTrustOptions } = await loadDist("core/trust-manager.js");
@@ -158,7 +161,7 @@ test("getProjectTrustOptions 仍提供扩展弹窗所复刻的选项集合", () 
   }
 });
 
-test("信任弹窗：defaultProjectTrust 为 always/never 时让路，不弹窗", async () => {
+test("信任弹窗：询问时标记为等待授权，always/never 时不弹窗", async () => {
   const agentDir = tmpDir();
   const projectDir = tmpDir();
   const previous = process.env[ENV_AGENT_DIR];
@@ -192,7 +195,23 @@ test("信任弹窗：defaultProjectTrust 为 always/never 时让路，不弹窗"
           hasUI: true,
           mode: "tui",
           ui: {
-            select: async () => {
+            /**
+             * 检查弹窗的授权状态并模拟用户选择。
+             * @param _title 弹窗标题，本测试不检查
+             * @param _options 弹窗选项，本测试不检查
+             * @param dialog Pi 接收的弹窗状态选项
+             * @returns 「仅信任本次会话」的选项文本
+             */
+            select: async (
+              _title: string,
+              _options: string[],
+              dialog?: ExtensionUIDialogOptions,
+            ) => {
+              assert.equal(
+                dialog?.blockedKind,
+                "permission",
+                "项目信任弹窗应标记为等待授权",
+              );
               prompts += 1;
               return zh.trust.options.trustSessionOnly;
             },

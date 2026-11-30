@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { settingsFiles } from "./settings.ts";
 import { zh } from "./zh.ts";
@@ -72,10 +72,7 @@ export function setupChineseFooter(ctx: ExtensionContext): (() => void) | undefi
       const home = homedir();
 
       // —— usage 增量缓存 ——
-      // 长会话里 render 每次全量遍历 entries 是 O(n)，而全屏滚动会频繁重绘 footer
-      // （1.6.0 的 #9549 只优化了 transcript，footer 仍每帧渲染）。旧条目不可变，
-      // 只有最后一条会因流式而变化，故缓存「除最后一条外」的聚合，每次只重算最后
-      // 一条，把热路径降到 O(1)；条目数变化（新增/回退/换会话）时才 O(n) 重算一次。
+      // 保留最后一条的引用，重绘仍读取它的最新用量，但不必复制全部条目。
       type UsageTotals = {
         input: number;
         output: number;
@@ -144,6 +141,13 @@ export function setupChineseFooter(ctx: ExtensionContext): (() => void) | undefi
       let prefixKey = "";
       let prefixTotals: UsageTotals = zeroTotals();
       let prefixRate: number | undefined;
+      let lastEntry: SessionEntry | undefined;
+      let contextStats: {
+        key: string;
+        model: ExtensionContext["model"];
+        contextWindow: number | undefined;
+        usage: ReturnType<ExtensionContext["getContextUsage"]>;
+      } | undefined;
 
       return {
         dispose() {
@@ -151,29 +155,41 @@ export function setupChineseFooter(ctx: ExtensionContext): (() => void) | undefi
           unsubscribeBranch = undefined;
         },
         invalidate() {},
-        /** 汇总会话 usage 统计并渲染三行中文 footer，见模块级说明。 */
+        /**
+         * 汇总会话用量并渲染中文底栏。
+         * 旧版 Pi 继续全量读取；虚拟模型的实际上下文窗口由 Pi 动态决定，实时估算。
+         * @param width 可用终端列数
+         * @returns 不超过指定宽度的底栏各行
+         */
         render(width: number): string[] {
-          const entries = ctx.sessionManager.getEntries();
-          const n = entries.length;
-          const cacheKey = `${ctx.sessionManager.getSessionId()}|${ctx.sessionManager.getLeafId()}|${n}`;
+          const session = ctx.sessionManager;
+          let entries: SessionEntry[] | undefined;
+          const entryCount = "getEntryCount" in session &&
+            typeof session.getEntryCount === "function"
+            ? session.getEntryCount()
+            : undefined;
+          const count = entryCount ?? (entries = session.getEntries()).length;
+          const cacheKey = `${session.getSessionId()}|${session.getLeafId()}|${count}`;
           // 除最后一条外的聚合只在会话/分支/条目数变化时重算（旧条目不可变）。
           if (cacheKey !== prefixKey) {
-            const p = zeroTotals();
+            entries ??= session.getEntries();
+            const totals = zeroTotals();
             let rate: number | undefined;
-            for (let i = 0; i < n - 1; i++) {
-              const u = entryUsage(entries[i]);
+            for (let index = 0; index < entries.length - 1; index++) {
+              const u = entryUsage(entries[index]);
               if (!u) continue;
-              p.input += u.input;
-              p.output += u.output;
-              p.cacheRead += u.cacheRead;
-              p.cacheWrite += u.cacheWrite;
-              p.cost += u.cost;
+              totals.input += u.input;
+              totals.output += u.output;
+              totals.cacheRead += u.cacheRead;
+              totals.cacheWrite += u.cacheWrite;
+              totals.cost += u.cost;
               if (u.rate !== undefined) rate = u.rate;
             }
-            prefixTotals = p;
+            prefixTotals = totals;
             prefixRate = rate;
             prefixKey = cacheKey;
           }
+          if (entries) lastEntry = entries.at(-1);
           // 每次只重算最后一条：流式中它的 usage 持续变化。
           let input = prefixTotals.input,
             output = prefixTotals.output,
@@ -181,8 +197,8 @@ export function setupChineseFooter(ctx: ExtensionContext): (() => void) | undefi
             cacheWrite = prefixTotals.cacheWrite,
             cost = prefixTotals.cost;
           let latestRate = prefixRate;
-          if (n > 0) {
-            const last = entryUsage(entries[n - 1]);
+          if (lastEntry) {
+            const last = entryUsage(lastEntry);
             if (last) {
               input += last.input;
               output += last.output;
@@ -262,7 +278,20 @@ export function setupChineseFooter(ctx: ExtensionContext): (() => void) | undefi
           }
 
           // built-in 顺序的最后一项：上下文占比 / 上下文窗口（自动压缩）。
-          const cu = ctx.getContextUsage();
+          const model = ctx.model;
+          if (
+            entryCount === undefined || model?.api === "pi-virtual" ||
+            contextStats?.key !== cacheKey || contextStats.model !== model ||
+            contextStats.contextWindow !== model?.contextWindow
+          ) {
+            contextStats = {
+              key: cacheKey,
+              model,
+              contextWindow: model?.contextWindow,
+              usage: ctx.getContextUsage(),
+            };
+          }
+          const cu = contextStats.usage;
           const windowSize =
             cu?.contextWindow ?? ctx.model?.contextWindow ?? 0;
           const pctValue = cu?.percent ?? 0;
