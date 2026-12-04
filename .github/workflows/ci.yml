@@ -27,3 +27,9 @@ jobs:
       - name: 安装依赖
         run: npm install ${{ github.event_name == 'schedule' && '--no-package-lock' || '' }}
       - run: npm test
+      - name: 检查真实终端的命令补全
+        if: matrix.node == 24
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tmux
+          npm run test:terminal

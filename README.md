@@ -143,8 +143,13 @@ pi --no-session -e ./extensions/index.ts
 footer 的 dist 源码，任一结构变化都会失败并指明该核对哪个文案。
 
 ```bash
-npm test   # tsc 类型检查 + 全部测试
+npm test                # 类型检查 + 常规测试
+npm run test:terminal   # 需要 tmux；启动真实 Pi 验证中文命令补全
 ```
+
+真实终端测试用 tmux 模拟按键并读取屏幕，在隔离的 Pi 会话中验证：48 列终端里，
+输入 `/` 能看到完整的中文设置命令说明，按 `Tab` 仍补全英文命令。持续集成（CI）
+在 Node.js 24 下运行这项检查，包括定时升级检查。
 
 CI 在每次 push/PR 时运行，并每两天定时跑一次「上游金丝雀」：本地开发
 基线由 `package-lock.json` 钉住，而金丝雀那趟会忽略 lockfile、拉到最新

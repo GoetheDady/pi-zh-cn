@@ -10,6 +10,7 @@
   "type": "module",
   "scripts": {
     "test": "tsc -p . && node --test \"test/*.test.ts\"",
+    "test:terminal": "node --test test/autocomplete.terminal.ts",
     "upstream": "node scripts/upstream-report.ts"
   },
   "keywords": [
