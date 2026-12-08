@@ -4,15 +4,26 @@
 [![CI](https://github.com/GoetheDady/pi-zh-cn/actions/workflows/ci.yml/badge.svg)](https://github.com/GoetheDady/pi-zh-cn/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-把 [pi](https://github.com/earendil-works/pi) 编码代理的界面变成简体中文。装上重启即可，不想要了随时卸载。
+pi-zh-cn 是 [pi](https://github.com/earendil-works/pi) 编码助手的简体中文扩展，可汉化终端里的启动提示、状态栏和工具执行结果。
 
-> **快速安装**：`pi install npm:pi-zh-cn`，重启 pi 即生效。详见[安装](#安装)。
+## 安装
+
+请先[安装 pi](https://github.com/earendil-works/pi)，再运行：
+
+```bash
+pi install npm:pi-zh-cn
+```
+
+退出并重新启动 pi，看到中文启动提示或底部状态栏，就说明汉化已生效。运行 `pi list` 可查看已安装的包。
+
+![Pi 终端中的简体中文界面：顶部显示快捷键和启动帮助，底部状态栏显示“当前目录”和“占比”。](docs/images/preview.png)
 
 ## 目录
 
+- [安装](#安装)
 - [特性](#特性)
 - [汉化范围](#汉化范围)
-- [安装](#安装)
+- [卸载与状态检查](#卸载与状态检查)
 - [兼容性](#兼容性)
 - [改词](#改词)
 - [已知局限](#已知局限)
@@ -40,17 +51,7 @@
 - 项目信任弹窗：信任/不信任选择，含「信任父文件夹」变体。`defaultProjectTrust` 设成 `always`/`never` 时不弹窗，尊重该设置
 - 内置斜杠命令描述：core 全部 24 个命令
 
-## 安装
-
-```bash
-pi install npm:pi-zh-cn
-```
-
-重启 pi 即生效。查看已安装的包：
-
-```bash
-pi list
-```
+## 卸载与状态检查
 
 ### 卸载
 
