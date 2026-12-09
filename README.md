@@ -16,7 +16,7 @@ pi install npm:pi-zh-cn
 
 退出并重新启动 pi，看到中文启动提示或底部状态栏，就说明汉化已生效。运行 `pi list` 可查看已安装的包。
 
-![Pi 终端中的简体中文界面：顶部显示快捷键和启动帮助，底部状态栏显示“当前目录”和“占比”。](docs/images/preview.png)
+![Pi 终端中的简体中文界面：顶部显示快捷键和启动帮助，底部状态栏显示“当前目录”和“占比”。](https://raw.githubusercontent.com/GoetheDady/pi-zh-cn/main/docs/images/preview.png)
 
 ## 目录
 
