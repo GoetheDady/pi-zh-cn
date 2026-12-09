@@ -80,7 +80,7 @@ pi remove npm:pi-zh-cn
 
 `peerDependencies` 只设下限（`>=0.84.0`）、不设上限，pi 出新版也不会被拦住。兼容性由三项检查保证，规则在这里说明：
 
-1. **push/PR**：按 `package-lock.json` 安装依赖（基线版本见该文件），在 Node.js 22 与 24 上各跑一遍 71 项测试；Node.js 24 上再用 tmux 跑真实终端检查，默认 48 列。这趟证明锁定的基线与当前代码可用，也是日常回归的主检查。
+1. **push/PR**：按 `package-lock.json` 安装依赖（基线版本见该文件），在 Node.js 22 与 24 上各跑一遍 73 项测试；Node.js 24 上再用 tmux 跑真实终端检查，默认 48 列。这趟证明锁定的基线与当前代码可用，也是日常回归的主检查。
 2. **上游金丝雀**（每两天 03:00 UTC）：显式安装三个 pi 包在 npm 上的 `latest`，`--no-save --no-package-lock` 让它忽略 lockfile，也不改写 `package.json` 和 lockfile；先打印 npm 的 `latest` 与实际装上的版本，再跑同一套测试。它证明用户现在装得到的最新版可用，所以基线落后也会在上游发版后两天内暴露问题，并且从不自行抬高基线。
 3. **最低支持版**（`minimum-pi` 任务）：先 `npm ci`，再把三个 pi 包装成 0.84.0（`--no-save --no-package-lock`）并断言装到的就是 0.84.0，然后用 `PI_ZH_WIDTH=100` 跑同一个终端检查，检查本身不联网、不调用模型。这是 `>=0.84.0` 下限唯一的实测，证明汉化没有偷偷依赖新版 API。
 
@@ -89,6 +89,8 @@ pi remove npm:pi-zh-cn
 基线升级仍然是手工的：上游发版后跑 `npm run upstream` 看变更，确认无碍再抬 `devDependencies`、重新生成 lockfile。Dependabot 保留，但它的 PR 只算多一次验证，不是跟进机制——2026-10-12 上游发 1.2.0 之后，它连着两趟（10-14）都判成「No update needed」，日志里已经探到了 1.2.0 的 tarball，仍认为最新版是 1.1.0；基线最后是 10-15 手工抬到 `^1.2.0` 的。它真开出 PR 就顺带跑一遍同样的测试，没开也不会漏，金丝雀兜底。
 
 Node 版本要求跟随 pi，由 pi 自己声明和检查。
+
+平台：macOS 与 Windows 11 都实测过（`#29`，Windows 11 build 26300 / pi 1.8.0 / `powershell.exe` 5.1）。Windows 上两点差异：`powershell` 工具默认不启用，实际走 `bash`；`grep` / `find` / `ls` 也不在默认工具集里，要 `--tools` 带上才能用——在 Windows PowerShell 里这个参数必须加引号（`--tools 'read,bash,grep,find,ls'`），否则逗号会被 shell 拆成多个参数，内置工具反而全消失。
 
 ## 改词
 
