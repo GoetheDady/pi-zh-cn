@@ -9,7 +9,7 @@ on:
   # 新版。devDependencies 只跟小版本（^1.x），到不了 2.x，package-lock.json 又钉着某个
   # 具体版本，所以不能依赖它们解析；--no-save 与 --no-package-lock 保证安装
   # 过程不改写 package.json 和 lockfile。
-  # 基线的日常跟进交给 dependabot.yml，它开的 PR 就是一次同样的兼容性验证。
+  # 基线的日常跟进不依赖 dependabot.yml：它开的 PR 只算多一次同样的兼容性验证，没开也不代表没有新版。
   schedule:
     - cron: "0 3 */2 * *" # 每两天 03:00 UTC（月末按日期取奇偶，间隔可能有 ±1 天浮动）
 
@@ -36,19 +36,20 @@ jobs:
               @earendil-works/pi-coding-agent@latest \
               @earendil-works/pi-tui@latest
           else
-            npm install
+            npm ci
           fi
-      - name: 打印金丝雀实测版本
+      - name: 打印并核对金丝雀实测版本
         if: github.event_name == 'schedule'
         run: |
-          latest=$(npm view @earendil-works/pi-coding-agent@latest version)
-          installed=$(node -p "require('./node_modules/@earendil-works/pi-coding-agent/package.json').version")
-          echo "npm latest: $latest"
-          echo "实际安装: $installed"
-          if [ "$latest" != "$installed" ]; then
-            echo "❌ 版本不一致：npm latest 为 $latest，实际安装为 $installed"
-            exit 1
-          fi
+          for pkg in pi-ai pi-coding-agent pi-tui; do
+            latest=$(npm view "@earendil-works/$pkg@latest" version)
+            installed=$(node -p "require('./node_modules/@earendil-works/$pkg/package.json').version")
+            echo "$pkg: npm latest $latest，实际安装 $installed"
+            if [ "$latest" != "$installed" ]; then
+              echo "❌ $pkg 版本不一致：npm latest 为 $latest，实际安装为 $installed"
+              exit 1
+            fi
+          done
       - run: npm test
       - name: 检查真实终端的命令补全
         if: matrix.node == 24
@@ -79,8 +80,8 @@ jobs:
             @earendil-works/pi-ai@0.84.0 \
             @earendil-works/pi-tui@0.84.0
           # npm ls 会把这三个报成 invalid（devDependencies 的版本范围不含 0.84.0）并以非零退
-          # 出，所以直接读 package.json 打印并确认版本。
-          node -e "const v = require('./node_modules/@earendil-works/pi-coding-agent/package.json').version; if (v !== '0.84.0') throw new Error('装的不是 0.84.0：' + v); console.log('pi-coding-agent ' + v)"
+          # 出，所以直接读各自的 package.json 打印并确认版本。
+          node -e "for (const p of ['pi-ai','pi-coding-agent','pi-tui']) { const v = require('./node_modules/@earendil-works/' + p + '/package.json').version; if (v !== '0.84.0') throw new Error(p + ' 装的不是 0.84.0：' + v); console.log(p + ' ' + v) }"
       - name: 安装 tmux
         run: |
           sudo apt-get update
