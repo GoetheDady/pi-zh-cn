@@ -4,9 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
-  # 上游金丝雀：pi 发布新版后拉最新实现跑契约测试，失败即说明上游结构
-  # 变化，需核对对应文案。注意 package-lock.json 钉着某个具体版本，定时
-  # 任务必须忽略它，否则永远装不到上游新版（见下方 install 步骤）。
+  # 上游金丝雀：定时任务显式安装三个 pi 包在 npm 上的 latest（见下方安装
+  # 步骤），并打印 npm latest 与实际安装的版本，一眼就能看出是否真的测到了
+  # 新版。devDependencies 的 ^1.7.0 到不了 2.x，package-lock.json 又钉着某个
+  # 具体版本，所以不能依赖它们解析；--no-save 与 --no-package-lock 保证安装
+  # 过程不改写 package.json 和 lockfile。
   # 基线的日常跟进交给 dependabot.yml，它开的 PR 就是一次同样的兼容性验证。
   schedule:
     - cron: "0 3 */2 * *" # 每两天 03:00 UTC（月末按日期取奇偶，间隔可能有 ±1 天浮动）
@@ -22,10 +24,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-      # 金丝雀（schedule）忽略 lockfile：peer 与 dev 依赖的版本范围都不设
-      # 上限，所以能解析到上游最新版；push/PR 仍按 lock 安装，保证可复现。
+      # 定时任务（schedule）点名安装三个 pi 包在 npm 上的 latest：devDependencies
+      # 的 ^1.7.0 挡得住大版本，只有 @latest 才能测到；--no-save 与
+      # --no-package-lock 让它忽略 lockfile，也不改写 package.json / lockfile。
+      # push/PR 仍按 lock 安装，保证可复现。
       - name: 安装依赖
-        run: npm install ${{ github.event_name == 'schedule' && '--no-package-lock' || '' }}
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            npm install --no-save --no-package-lock \
+              @earendil-works/pi-ai@latest \
+              @earendil-works/pi-coding-agent@latest \
+              @earendil-works/pi-tui@latest
+          else
+            npm install
+          fi
+      - name: 打印金丝雀实测版本
+        if: github.event_name == 'schedule'
+        run: |
+          latest=$(npm view @earendil-works/pi-coding-agent@latest version)
+          installed=$(node -p "require('./node_modules/@earendil-works/pi-coding-agent/package.json').version")
+          echo "npm latest: $latest"
+          echo "实际安装: $installed"
+          if [ "$latest" != "$installed" ]; then
+            echo "⚠️ 版本不一致：npm latest 为 $latest，实际安装为 $installed"
+          fi
       - run: npm test
       - name: 检查真实终端的命令补全
         if: matrix.node == 24
