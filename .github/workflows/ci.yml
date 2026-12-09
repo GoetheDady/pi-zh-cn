@@ -6,7 +6,7 @@ on:
   pull_request:
   # 上游金丝雀：定时任务显式安装三个 pi 包在 npm 上的 latest（见下方安装
   # 步骤），并打印 npm latest 与实际安装的版本，一眼就能看出是否真的测到了
-  # 新版。devDependencies 的 ^1.8.0 到不了 2.x，package-lock.json 又钉着某个
+  # 新版。devDependencies 只跟小版本（^1.x），到不了 2.x，package-lock.json 又钉着某个
   # 具体版本，所以不能依赖它们解析；--no-save 与 --no-package-lock 保证安装
   # 过程不改写 package.json 和 lockfile。
   # 基线的日常跟进交给 dependabot.yml，它开的 PR 就是一次同样的兼容性验证。
@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       # 定时任务（schedule）点名安装三个 pi 包在 npm 上的 latest：devDependencies
-      # 的 ^1.8.0 挡得住大版本，只有 @latest 才能测到；--no-save 与
+      # 只跟小版本，挡得住大版本，只有 @latest 才能测到；--no-save 与
       # --no-package-lock 让它忽略 lockfile，也不改写 package.json / lockfile。
       # push/PR 仍按 lock 安装，保证可复现。
       - name: 安装依赖
@@ -46,7 +46,8 @@ jobs:
           echo "npm latest: $latest"
           echo "实际安装: $installed"
           if [ "$latest" != "$installed" ]; then
-            echo "⚠️ 版本不一致：npm latest 为 $latest，实际安装为 $installed"
+            echo "❌ 版本不一致：npm latest 为 $latest，实际安装为 $installed"
+            exit 1
           fi
       - run: npm test
       - name: 检查真实终端的命令补全
@@ -77,7 +78,7 @@ jobs:
             @earendil-works/pi-coding-agent@0.84.0 \
             @earendil-works/pi-ai@0.84.0 \
             @earendil-works/pi-tui@0.84.0
-          # npm ls 会把这三个报成 invalid（devDependencies 写的是 ^1.8.0）并以非零退
+          # npm ls 会把这三个报成 invalid（devDependencies 的版本范围不含 0.84.0）并以非零退
           # 出，所以直接读 package.json 打印并确认版本。
           node -e "const v = require('./node_modules/@earendil-works/pi-coding-agent/package.json').version; if (v !== '0.84.0') throw new Error('装的不是 0.84.0：' + v); console.log('pi-coding-agent ' + v)"
       - name: 安装 tmux
