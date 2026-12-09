@@ -33,3 +33,34 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y tmux
           npm run test:terminal
+
+  # peerDependencies 的 >=0.84.0 下限原先只是一行声明，从没真跑过。这里装上
+  # 0.84.0 跑同一个终端检查，证明核心汉化在最低支持版上仍然成立。0.84.0 没有
+  # --agent-dir 参数，测试改用 PI_CODING_AGENT_DIR 传目录，所以这个任务和上面的
+  # 新版任务共用一份测试代码。安装用 --no-save --no-package-lock，只动
+  # node_modules，不改仓库里被跟踪的 package.json / package-lock.json。
+  minimum-pi:
+    name: 最低支持版 Pi 0.84.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 安装依赖
+        run: npm ci
+      - name: 安装 Pi 0.84.0
+        run: |
+          npm install --no-save --no-package-lock \
+            @earendil-works/pi-coding-agent@0.84.0 \
+            @earendil-works/pi-ai@0.84.0 \
+            @earendil-works/pi-tui@0.84.0
+          # npm ls 会把这三个报成 invalid（devDependencies 写的是 ^1.7.0）并以非零退
+          # 出，所以直接读 package.json 打印并确认版本。
+          node -e "const v = require('./node_modules/@earendil-works/pi-coding-agent/package.json').version; if (v !== '0.84.0') throw new Error('装的不是 0.84.0：' + v); console.log('pi-coding-agent ' + v)"
+      - name: 安装 tmux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tmux
+      - name: 检查最低支持版的中文命令补全
+        run: PI_ZH_WIDTH=100 npm run test:terminal
