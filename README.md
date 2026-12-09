@@ -43,7 +43,7 @@ pi install npm:pi-zh-cn
 - 启动画面：标题、快捷键提示、引导语；按 `ctrl+o`（跟随你的键位）展开内置那张完整键位参考表。设了 `quietStartup: true` 时不显示，尊重该设置
 - 底部状态栏：当前目录 / 分支 / 会话名、token 与缓存用量、费用、上下文占比、模型和思考等级
 - 加载提示：「正在处理…」；thinking 折叠块的标签
-- 八个内置工具的执行结果：读取、执行（bash）、编辑、写入、搜索内容、查找文件、列出目录、PowerShell——状态行都是中文，比如「完成」「退出码 N」「耗时 1.2s」，长命令执行中显示「运行中… 已用 1.2s」并每秒刷新，输出被截断时给出「完整输出：<路径>」与「已显示 N / 共 M 行」
+- 八个内置工具的执行结果：读取、执行（bash）、编辑、写入、搜索内容、查找文件、列出目录、PowerShell——状态行都是中文，比如「完成」「退出码 N」「耗时 1.2s」，长命令执行中显示「运行中… 已用 1.2s」（命令有输出时每秒刷新），输出被截断时给出「完整输出：<路径>」与「已显示 N / 共 M 行」
 - 搜索内容 / 查找文件 / 列出目录：折叠态就显示结果行（grep 15 行、find/ls 20 行，与内置渲染器一致），超出时提示「还有 N 行」
 - 搜索内容达到匹配上限时显示中文提示，结果行数包含匹配及其上下文，排除工具附注
 - 工具失败时给中文摘要（「读取失败」「搜索失败」「查找失败」「列目录失败」「执行失败」/「退出码 N」），错误原文照常显示，不计入结果行数
@@ -119,6 +119,7 @@ Node 版本要求跟随 pi，由 pi 自己声明和检查。
 - 会话内容区由 pi 的 chat 组件直接渲染的提示同样够不到（扩展只能改工具行/header/footer 等，够不到 chat 里的文本组件）。1.6.0 相关的几处：压缩后丢弃推理项的 `OpenAI dropped N reasoning items …`/`Anthropic dropped N thinking blocks … (details in session)`；Esc 打断时的 `Operation aborted`/`Aborted after N retry attempts`；`Response was truncated before completion.`；TUI 起来前写 stderr 的 `Installing <source>...`；退出时单列一行的 `To resume this session:`
 - 全屏模式（pi 1.0 起为默认，`tuiMode: "fullscreen"`）文案写死在 pi-tui 里，同样够不到，例如 `↓ Jump to latest message · <键位>`，以及搜索框的 `Find in transcript` / `No matches`
 - `read` 折叠态对 `SKILL.md`、`AGENTS.md`/`CLAUDE.md` 以及 pi 自带文档的紧凑显示没有复刻（上游显示 `read skill <名字>`，不显示完整路径）：上游那套路径分类依赖包内未导出的助手，复刻要把 pi 自身的安装路径写死，而只在读这几类文件时才看得出差别，不值得
+- 全程没有输出的长命令不显示「运行中…」：pi 只在这条命令产生输出时才重绘工具行，扩展拿不到每秒重绘的机会，只能等执行结束直接给「耗时 N」
 - `edit` 在结果返回前不显示行内 diff 预览（上游会在参数到齐后就先算出来展示）：预览依赖未导出的 `computeEditsDiff`，够不到；结果返回后的 diff 显示不受影响
 
 ## 开发
