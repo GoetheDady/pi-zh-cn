@@ -6,8 +6,8 @@
  * details.truncation / matchLimitReached / resultLimitReached /
  * entryLimitReached、edit 的 details.diff、bash 失败时错误文本中的
  * 「Command exited with code N」句式、无匹配哨兵串、渲染上下文上的
- * durationMs（耗时文案的来源）。任一失败说明上游工具结果结构变了，
- * 需核对对应的 zh.tools.* 文案与渲染逻辑。
+ * durationMs（耗时文案的来源）与 isError（失败态文案的来源）。任一失败说明
+ * 上游工具结果结构变了，需核对对应的 zh.tools.* 文案与渲染逻辑。
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -682,6 +682,96 @@ test("grep 渲染：无匹配时不显示结果行，只给中文提示", async 
     assert.ok(out.includes(zh.tools.grep.noMatches), `应显示中文无匹配文案，实际：${out}`);
     assert.doesNotMatch(out, /No matches found/, "哨兵串不应漏给用户");
     assert.doesNotMatch(out, /还有/, "无匹配时不应出现展开提示");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// 上游工具失败时抛错，pi 把结果标成 isError，内容就是错误原文。四个非 shell
+// 工具此前把它当成功结果计数，界面显示绿色「1 行」+ 英文报错。
+test("工具失败态：read / grep / find / ls 给中文摘要，错误不计入结果条数", () => {
+  const dir = tmpProject();
+  try {
+    initTheme("dark");
+    const tools = registerAll(dir);
+    const cases = [
+      {
+        name: "read",
+        failed: zh.tools.read.failed,
+        error: "ENOENT: no such file or directory, access '/tmp/nope.txt'",
+        successHint: /1 行/,
+      },
+      {
+        name: "grep",
+        failed: zh.tools.grep.failed,
+        error: "Path not found: /tmp/nope",
+        successHint: /行结果/,
+      },
+      {
+        name: "find",
+        failed: zh.tools.find.failed,
+        error: "[fd error]: Search path '/tmp/nope' is not a directory.",
+        successHint: /个结果/,
+      },
+      {
+        name: "ls",
+        failed: zh.tools.ls.failed,
+        error: "Path not found: /tmp/nope",
+        successHint: /\d+ 项/,
+      },
+    ];
+
+    for (const c of cases) {
+      const tool = tools.get(c.name);
+      const args = { path: "/tmp/nope" };
+      const result = { content: [{ type: "text", text: c.error }] };
+      const out = tool
+        .renderResult(
+          result,
+          { expanded: false, isPartial: false },
+          plainTheme,
+          // 失败标记在渲染上下文（第 4 个参数）上，TUI 从 result.isError 填进来。
+          { ...renderCtx(args, dir), isError: true },
+        )
+        .render(120)
+        .join("\n");
+
+      assert.ok(out.includes(c.failed), `${c.name} 失败应显示「${c.failed}」，实际：${out}`);
+      assert.ok(out.includes(c.error), `${c.name} 应保留错误原文，实际：${out}`);
+      assert.doesNotMatch(out, c.successHint, `${c.name} 失败时不应显示结果条数，实际：${out}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("工具失败态：旧版 pi 不传 isError 时按错误文本兜底，正常结果不误判", () => {
+  const dir = tmpProject();
+  try {
+    const tools = registerAll(dir);
+    const render = (name: string, text: string) =>
+      tools
+        .get(name)
+        .renderResult(
+          { content: [{ type: "text", text }] },
+          { expanded: false, isPartial: false },
+          plainTheme,
+          // 0.99 之前的 pi 不传 isError，失败只留下错误原文。
+          { ...renderCtx({}, dir), isError: undefined },
+        )
+        .render(120)
+        .join("\n");
+
+    for (const name of ["grep", "find", "ls"]) {
+      assert.ok(
+        render(name, "Path not found: /tmp/nope").includes((zh.tools as any)[name].failed),
+        `${name} 在旧版 pi 上应判为失败`,
+      );
+    }
+    // 命中行里出现 error 字样属于正常结果，不能误判成失败。
+    assert.match(render("find", "error.log\nmain.ts"), /2 个结果/);
+    // read 的原文可能就是文件内容，只认标记，不猜文本。
+    assert.match(render("read", "Path not found: 这是文件第一行"), /1 行/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

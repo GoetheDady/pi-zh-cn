@@ -28,6 +28,7 @@ import { Text } from "@earendil-works/pi-tui";
 import { zh } from "./zh.ts";
 import {
   countResultRender,
+  isToolFailure,
   notePartial,
   renderToolPath,
   shellRenders,
@@ -125,8 +126,9 @@ export function registerLocalizedTools(pi: ExtensionAPI, cwd: string) {
       result: any,
       { expanded, isPartial }: { expanded: boolean; isPartial: boolean },
       theme: any,
-      // 渲染上下文的 args 用来判断文件语言，决定展开态是否高亮。
-      context?: { args?: { path?: string } },
+      // 渲染上下文的 args 用来判断文件语言（决定展开态是否高亮）；isError
+      // 是失败标记。
+      context?: { args?: { path?: string }; isError?: boolean },
     ) {
       if (isPartial) return notePartial(zh.tools.read.reading, theme);
 
@@ -136,6 +138,16 @@ export function registerLocalizedTools(pi: ExtensionAPI, cwd: string) {
       }
       if (content?.type !== "text") {
         return new Text(theme.fg("error", zh.tools.read.noContent), 0, 0);
+      }
+
+      // 失败时 content 就是错误原文（ENOENT / Offset N is beyond end of file）。
+      // 只看 isError，不猜文本：文件首行恰好是 `Path not found: …` 也不能算失败。
+      if (isToolFailure(context)) {
+        return new Text(
+          `${theme.fg("error", zh.tools.read.failed)}\n${theme.fg("toolOutput", content.text.trim())}`,
+          0,
+          0,
+        );
       }
 
       let text = theme.fg(
@@ -246,6 +258,7 @@ export function registerLocalizedTools(pi: ExtensionAPI, cwd: string) {
       renderResult: countResultRender(
         {
           searching: zh.tools.grep.searching,
+          failed: zh.tools.grep.failed,
           noMatch: zh.tools.grep.noMatches,
           found: zh.tools.grep.matches,
           limit: zh.tools.grep.matchLimit,
@@ -276,6 +289,7 @@ export function registerLocalizedTools(pi: ExtensionAPI, cwd: string) {
       renderResult: countResultRender(
         {
           searching: zh.tools.find.searching,
+          failed: zh.tools.find.failed,
           noMatch: zh.tools.find.noFiles,
           found: zh.tools.find.results,
           limit: zh.tools.find.resultLimit,
@@ -304,6 +318,7 @@ export function registerLocalizedTools(pi: ExtensionAPI, cwd: string) {
       renderResult: countResultRender(
         {
           searching: zh.tools.ls.listing,
+          failed: zh.tools.ls.failed,
           noMatch: zh.tools.ls.empty,
           found: zh.tools.ls.entries,
           limit: zh.tools.ls.entryLimit,

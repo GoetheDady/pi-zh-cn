@@ -325,16 +325,43 @@ export function shellRenders(w: ShellCopy, extraRe: RegExp[] = []) {
 }
 
 /**
+ * 工具自己抛出的错误句式。
+ *
+ * 只认这两个：find 走 fd，找不到路径时给 `[fd error]: …`；grep/ls 直接
+ * `Path not found: …`。命中行里出现 `error.log`、`ENOENT: …` 之类不算失败。
+ */
+const TOOL_ERROR_HEAD = /^(?:\[fd error\]|path not found:)/i;
+
+/**
+ * 工具结果是失败吗。
+ *
+ * 失败标记在 renderResult 的第 4 个参数（渲染上下文）上：TUI 从
+ * result.isError 填进来（dist/modes/interactive/components/tool-execution.js），
+ * 它传给第 1 个参数的只有 content/details，不带 isError。0.99 之前的版本不
+ * 传这个标记，只能看原文里的错误句式。
+ *
+ * @param context 渲染上下文
+ * @param output 展示文本；省略时不猜文本（read 的原文可能就是文件内容）
+ */
+export function isToolFailure(
+  context: { isError?: boolean } | undefined,
+  output = "",
+): boolean {
+  return context?.isError === true || TOOL_ERROR_HEAD.test(output.trimStart());
+}
+
+/**
  * 生成计数类工具（grep / find / ls）共用的 renderResult 渲染器。
  *
  * 结果形态四处一致：流式时显示「搜索中」占位；输出等于哨兵值时显示
- * 「无匹配」（muted 色）；否则显示「N 行/个/项」（success 色）；达到上限
- * （由 details 中 limitField 字段标记）或发生截断时追加警告。展开态在
- * 摘要后追加原始输出（无匹配时用 noMatch 文案替代）。
+ * 「无匹配」（muted 色）；失败时显示「搜索失败」（error 色，不数条数、不报
+ * 上限）；否则显示「N 行/个/项」（success 色）；达到上限（由 details 中
+ * limitField 字段标记）或发生截断时追加警告。展开态在摘要后追加原始输出
+ * （无匹配时用 noMatch 文案替代）。
  *
- * @param labels 各工具对应的中文文案对象（searching 流式占位、noMatch 无
- *   匹配文案、found 条数摘要、limit 可选的上限提示、truncated 截断警告、
- *   moreLines/expand 折叠态的行数提示与展开键位说明）
+ * @param labels 各工具对应的中文文案对象（searching 流式占位、failed 失败
+ *   摘要、noMatch 无匹配文案、found 条数摘要、limit 可选的上限提示、
+ *   truncated 截断警告、moreLines/expand 折叠态的行数提示与展开键位说明）
  * @param sentinel 无匹配时内置工具输出的哨兵字符串
  * @param limitField details 中标记「已达到上限」的字段名
  *   （matchLimitReached / resultLimitReached / entryLimitReached）
@@ -345,6 +372,7 @@ export function shellRenders(w: ShellCopy, extraRe: RegExp[] = []) {
 export function countResultRender(
   labels: {
     searching: string;
+    failed: string;
     noMatch: string;
     found: (n: number) => string;
     limit?: (n: number) => string;
@@ -361,27 +389,36 @@ export function countResultRender(
     result: any,
     { expanded, isPartial }: { expanded: boolean; isPartial: boolean },
     theme: any,
+    context?: { isError?: boolean },
   ): Text => {
     if (isPartial) return notePartial(labels.searching, theme);
     const details = result.details ?? {};
     const output = displayOutput(textOf(result), details);
-    const isEmpty = output === sentinel;
-    let text = theme.fg(
-      isEmpty ? "muted" : "success",
-      isEmpty ? labels.noMatch : labels.found(countNonEmpty(output)),
-    );
-    if (labels.limit && typeof details[limitField] === "number") {
-      text += theme.fg("warning", labels.limit(details[limitField]));
+    // 失败时上游给的是错误原文，不是结果：给红色摘要，不数条数、不报上限。
+    const failed = isToolFailure(context, output);
+    const isEmpty = !failed && output === sentinel;
+    let text: string;
+    if (failed) {
+      text = theme.fg("error", labels.failed);
+    } else if (isEmpty) {
+      text = theme.fg("muted", labels.noMatch);
+    } else {
+      text = theme.fg("success", labels.found(countNonEmpty(output)));
     }
-    // 与旧实现的行为差异：grep 原本同时检查 linesTruncated，find/ls 只查
-    // truncation.truncated；这里统一为两者都检查，Find/LsToolDetails 目前无
-    // linesTruncated 字段，运行时行为等价。若上游新增该字段需复核。
-    if (details.linesTruncated || details.truncation?.truncated) {
-      text += theme.fg("warning", labels.truncated);
+    if (!failed) {
+      if (labels.limit && typeof details[limitField] === "number") {
+        text += theme.fg("warning", labels.limit(details[limitField]));
+      }
+      // 与旧实现的行为差异：grep 原本同时检查 linesTruncated，find/ls 只查
+      // truncation.truncated；这里统一为两者都检查，Find/LsToolDetails 目前无
+      // linesTruncated 字段，运行时行为等价。若上游新增该字段需复核。
+      if (details.linesTruncated || details.truncation?.truncated) {
+        text += theme.fg("warning", labels.truncated);
+      }
     }
     // 结果行本身：上游 grep/find/ls 折叠态就显示前 15/20 行，中文行此前折叠
     // 态一行都不给（只有上面那句条数），等于看不到命中了什么。展开态给全部。
-    const lines = isEmpty ? [] : output.trim().split("\n");
+    const lines = isEmpty || !output.trim() ? [] : output.trim().split("\n");
     const shown = expanded ? lines : lines.slice(0, maxCollapsedLines);
     if (shown.length > 0) {
       text += `\n${shown.map((line) => theme.fg("toolOutput", line)).join("\n")}`;
