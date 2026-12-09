@@ -57,6 +57,8 @@ npm view pi-zh-cn dist-tags          # latest 应指向新版本
 npm view pi-zh-cn@0.2.7 dist --json  # 应含 attestations.provenance
 ```
 
+发布成功不等于立刻查得到：`npm publish` 回到 `+ pi-zh-cn@X.Y.Z` 之后，registry 还要几分钟才收录这个版本——0.2.16 实测约 6 分钟，这期间 `npm view` 和 `curl https://registry.npmjs.org/pi-zh-cn` 都只看到上一个版本，日志里那句 `Your package is being processed and may take a few minutes to become available` 说的就是这个。只要 publish 步骤是 success 且日志里有 `+ pi-zh-cn@X.Y.Z`，就已经发出去了，**不要重跑**（同一个版本号再发会被 npm 拒绝），等几分钟再核对。
+
 再确认「发出去的 == tag 里的」（0.2.6 发版时这么校验过）：
 
 ```bash
