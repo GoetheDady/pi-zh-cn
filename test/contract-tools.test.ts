@@ -13,7 +13,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import {
   createBashTool,
   createEditTool,
@@ -530,12 +530,14 @@ test("renderToolPath：家目录缩成 ~、可点击、空值与 null 有兜底"
   const visible = (s: string) =>
     s.replace(/\u001b\]8;;[^\u001b]*\u001b\\/g, "").replace(/\u001b\[[\d;]*m/g, "");
 
-  // 与内置 shortenPath 一致：家目录缩成 ~，其余绝对路径原样。
+  // 与内置 shortenPath 一致：家目录缩成 ~（分隔符跟随平台，Windows 上是 \）
+  // ，其余绝对路径原样。
   assert.equal(
     visible(renderToolPath(join(homedir(), "some.txt"), plainTheme, dir)),
-    "~/some.txt",
+    `~${sep}some.txt`,
   );
-  assert.equal(visible(renderToolPath("/etc/hosts", plainTheme, dir)), "/etc/hosts");
+  const outside = join(sep, "etc", "hosts");
+  assert.equal(visible(renderToolPath(outside, plainTheme, dir)), outside);
 
   // 相对路径按 cwd 解析成 file:// 链接（OSC 8）；终端不支持时退化为纯文本。
   const linked = renderToolPath("extensions/zh.ts", plainTheme, dir);
