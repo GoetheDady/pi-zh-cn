@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # 手动触发：改完金丝雀那几步可以立刻跑一次，不必等下一个 cron。
+  workflow_dispatch:
   # 上游金丝雀：定时任务显式安装三个 pi 包在 npm 上的 latest（见下方安装
   # 步骤），并打印 npm latest 与实际安装的版本，一眼就能看出是否真的测到了
   # 新版。devDependencies 只跟小版本（^1.x），到不了 2.x，package-lock.json 又钉着某个
@@ -16,6 +18,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # 定时与手动触发都走金丝雀路径；push/PR 仍按锁文件安装。
+      CANARY: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     strategy:
       matrix:
         node: [22, 24]
@@ -30,7 +35,7 @@ jobs:
       # push/PR 仍按 lock 安装，保证可复现。
       - name: 安装依赖
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ]; then
+          if [ "$CANARY" = "true" ]; then
             npm install --no-save --no-package-lock \
               @earendil-works/pi-ai@latest \
               @earendil-works/pi-coding-agent@latest \
@@ -39,7 +44,7 @@ jobs:
             npm ci
           fi
       - name: 打印并核对金丝雀实测版本
-        if: github.event_name == 'schedule'
+        if: env.CANARY == 'true'
         run: |
           for pkg in pi-ai pi-coding-agent pi-tui; do
             latest=$(npm view "@earendil-works/$pkg@latest" version)
