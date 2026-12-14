@@ -117,6 +117,7 @@ Node 版本要求跟随 pi，由 pi 自己声明和检查。
 ## 已知局限
 
 - 内置菜单和其他硬编码在 pi 源码里的英文保持原样——扩展 API 够不到，除非 fork 上游重编译，不值得。例如 `/settings` 的 `Session share destination`、设备码登录流程的提示、启动时的 `Extension Updates`、外部编辑器失败提示 `External editor exited with code N; prompt unchanged`
+- 1.10.0 新增的几处英文同样够不到：`Radius login failed`、`Logged in to <provider>`、`/model` 里的 `preset` / `hf cache` 标签、keybindings.json 无效时的启动警告
 - `/settings` 中的 `Notices`（会话提示开关）及其子菜单由 Pi 直接显示，仍为英文。
 - 会话内容区由 pi 的 chat 组件直接渲染的提示同样够不到（扩展只能改工具行/header/footer 等，够不到 chat 里的文本组件）。1.6.0 相关的几处：压缩后丢弃推理项的 `OpenAI dropped N reasoning items …`/`Anthropic dropped N thinking blocks … (details in session)`；Esc 打断时的 `Operation aborted`/`Aborted after N retry attempts`；`Response was truncated before completion.`；TUI 起来前写 stderr 的 `Installing <source>...`；退出时单列一行的 `To resume this session:`
 - 全屏模式（pi 1.0 起为默认，`tuiMode: "fullscreen"`）文案写死在 pi-tui 里，同样够不到，例如 `↓ Jump to latest message · <键位>`，以及搜索框的 `Find in transcript` / `No matches`
